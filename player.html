@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <style>
+    html, body { margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden; }
+    #player { position:absolute; inset:0; width:100%; height:100%; }
+    iframe { width:100%; height:100%; border:0; }
+  </style>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</head>
+<body>
+  <div id="player"></div>
+  <script>
+    var params = new URLSearchParams(location.search);
+    var videoId = params.get('v') || '';
+    var slot = params.get('slot') || '';
+    var initialVolume = parseInt(params.get('vol') || '100', 10);
+    var player = null;
+    function post(type, values) {
+      if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.player) return;
+      var payload = { type: type, slot: slot };
+      if (values) { Object.keys(values).forEach(function(k) { payload[k] = values[k]; }); }
+      window.webkit.messageHandlers.player.postMessage(payload);
+    }
+    function sendMetadata() {
+      if (!player || !player.getVideoData) return;
+      try {
+        var data = player.getVideoData();
+        post('metadata', { title: data.title || '', author: data.author || '' });
+      } catch (e) {}
+    }
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('player', {
+        videoId: videoId,
+        playerVars: {
+          autoplay: 1,
+          controls: 1,
+          playsinline: 1,
+          rel: 0,
+          modestbranding: 1,
+          iv_load_policy: 3,
+          origin: location.origin
+        },
+        events: {
+          onReady: function(event) {
+            try {
+              var iframe = event.target.getIframe();
+              if (iframe) { iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin'); }
+              event.target.setVolume(initialVolume);
+              event.target.unMute();
+              event.target.playVideo();
+            } catch (e) {}
+            sendMetadata();
+            post('ready', {});
+          },
+          onStateChange: function() { sendMetadata(); }
+        }
+      });
+    }
+    window.__setVolume = function(value) {
+      if (!player || !player.setVolume) return;
+      try {
+        if (value > 0) {
+          player.unMute();
+          player.setVolume(value);
+        } else {
+          player.setVolume(0);
+          player.mute();
+        }
+      } catch (e) {}
+    };
+    setInterval(sendMetadata, 1200);
+  </script>
+</body>
+</html>
